@@ -81,7 +81,12 @@ Select-String -Path "$env:APPDATA\Antigravity\logs\language_server.log" -Pattern
 
 ## 6. WireGuard 跨网超时与 `dialer-proxy` 链式代理要点
 
-1. **MTU 黑洞**：在宽带 PPPoE 或链式封装场景下，WireGuard 默认 `1420` MTU 很容易导致大包分片丢弃（表现为能 ping 通、小请求通，但 TLS 拉证书或网页加载卡死）。**将客户端与服务端的 WireGuard MTU 均设为 `1280`** 是最稳妥的解法。
-2. **国内直连裸 WireGuard 易受干扰**：如果直连 WireGuard 在传输几 MB 流量后出现整机连接重置，可通过 Mihomo 的 `dialer-proxy` 让 WireGuard 走前置中转节点：
-   - 前置节点必须包含 `udp: true`（在规则模式下，确保目标和前置节点均配置妥当）；
-   - 如果在严格封锁 UDP 的校园网或企业网下前置 `hysteria2` 无法握手，将 `Transit-Relay` 切换到支持 `udp: true` 的 TCP/VMess 中转节点即可。
+1. **双端 MTU 统一设为 `1280`**：在宽带 PPPoE 或链式封装场景下，WireGuard 默认 `1420` MTU 很容易导致大包分片丢弃（表现为能 ping 通、小请求通，但 TLS 拉证书或网页加载卡死）。不仅客户端 `Landing-WG` 要设 `mtu: 1280`，Linux VPS 端也要同步设置：
+   ```bash
+   sudo ip link set dev wg0 mtu 1280
+   ip link show wg0   # 确认输出包含 mtu 1280
+   ```
+   同时在 `/etc/wireguard/wg0.conf` 的 `[Interface]` 段写入 `MTU = 1280`，确保重启不失效。
+2. **避开双层 UDP（Hysteria2 + WireGuard）间歇性黑洞**：国内宽带（尤其电信）对持续 UDP 流量易触发 2~5 分钟 QoS 丢包黑洞。建议 `Transit-Relay` 优先使用带 `udp: true` 的 **TCP 中转节点（VMess+WS / AnyTLS）** 并配合 `Auto-TCP`（`fallback` 组，探测地址使用 `https://cp.cloudflare.com/generate_204`），将 Hysteria2 作为手动备用。
+3. **手动切换 `Transit-Relay` 后秒级恢复技巧**：Mihomo 的 WireGuard 出站会复用旧底层 UDP 会话，切换中转节点后往往要等 1~3 分钟超时才会重握。切换后顺手在 FlClash **连接 → 全部关闭（Close All）**，即可在 3~5 秒内重建握手。
+4. **直连落地 VPS 的 SSH 超时怎么办**：在规则顶部添加 `IP-CIDR,<YOUR_LANDING_IP>/32,Transit-Relay,no-resolve`（注意走 `Transit-Relay` 而非 `Landing-WG`，避免回环），再用 Git 自带的 `connect.exe -S 127.0.0.1:7890 %h %p` 经本机代理 SSH 登录（示例见 `templates/ssh-config.example`）。

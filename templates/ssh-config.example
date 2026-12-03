@@ -5,3 +5,18 @@ Host my-remote-dev
     ServerAliveInterval 15
     ServerAliveCountMax 4
     TCPKeepAlive yes
+
+# 若直连落地 VPS SSH 超时，可通过本机 FlClash SOCKS5 (127.0.0.1:7890) 经 Transit-Relay 隧道连接
+# （需配合规则 `- IP-CIDR,<YOUR_LANDING_IP>/32,Transit-Relay,no-resolve`，并按实际 Git 安装路径调整 connect.exe）
+# Host my-landing-vps-via-proxy
+#     HostName <YOUR_LANDING_IP>
+#     User root
+#     Port 22
+#     ProxyCommand "C:\Program Files\Git\mingw64\bin\connect.exe" -S 127.0.0.1:7890 %h %p
+#     ServerAliveInterval 15
+#     ServerAliveCountMax 4
+#     TCPKeepAlive yes
+#
+# PowerShell 5.1 临时命令行写法（避免路径引号转义问题）：
+#   $env:PATH = "C:\Program Files\Git\mingw64\bin;$env:PATH"
+#   ssh -o "ProxyCommand=connect.exe -S 127.0.0.1:7890 %h %p" root@<YOUR_LANDING_IP>

@@ -50,9 +50,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\1-setup-env.ps1
 
 参考脱敏模板 [templates/mihomo-chained-proxy.example.yaml](templates/mihomo-chained-proxy.example.yaml)：
 1. **关闭 TUN 模式**，开启 **系统代理**（端口与第 1 步一致，如 `7890`），出站模式设为 **规则（Rule）**；
-2. 若使用 WireGuard 落地或链式代理（`dialer-proxy`），务必设置 **`mtu: 1280`** 与 **`persistent-keepalive: 15`**；
-3. 若前置中转节点为 Hysteria2 且上游订阅下发了远超真实带宽的 `up` / `down`（如 `3000`），建议删除 `up` / `down` 回退到温和的 QUIC BBR 拥塞控制，并保证前置节点开启 `udp: true`；
-4. 若校园网/企业防火墙封锁 UDP，在 `Transit-Relay` 策略组里直接切到支持 `udp: true` 的 TCP/VMess 中转节点即可。
+2. 若使用 WireGuard 落地或链式代理（`dialer-proxy`），务必在**双端（本地配置与 VPS 端 `wg0`）均设置 `mtu: 1280`** 与 **`persistent-keepalive: 15`**；
+3. 模板已内置 **`Auto-TCP`**（TCP 中转优先的 `fallback` 自动故障转移组，探测 `https://cp.cloudflare.com/generate_204`），用于规避电信等宽带下“WireGuard over Hysteria2”双层 UDP 间歇性断流，同时补充了 GitHub 规则与经中转 SSH 管理规则；
+4. 若手动选用 Hysteria2 备用节点且上游订阅下发了远超真实带宽的 `up` / `down`（如 `3000`），建议删除 `up` / `down` 回退到温和的 QUIC BBR 拥塞控制，并保证前置节点开启 `udp: true`。
 
 ### 第 3 步：一键验收网络与日志
 

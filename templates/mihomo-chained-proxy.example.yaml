@@ -28,11 +28,13 @@ proxies:
 
   # 第 1 跳候选：支持 UDP 转发的中转节点示例（请替换为你的实际节点）
   # 注意：
-  # 1. 若前置节点是 hysteria2，建议删除 up / down 参数以回退到 QUIC BBR，避免暴力发包丢包
-  # 2. 所有前置节点需确保 udp: true
-  # 3. 校园网/企业网封锁 UDP 时，可在 Transit-Relay 中切换到 TCP/VMess 中转节点
-  - { name: transit-udp-1, type: hysteria2, server: <TRANSIT_HOST_1>, port: 443, password: <PASSWORD_1>, sni: <SNI_1>, udp: true }
-  - { name: transit-tcp-1, type: vmess, server: <TRANSIT_HOST_2>, port: 443, uuid: <UUID_2>, alterId: 0, cipher: auto, udp: true, network: ws }
+  # 1. 国内宽带（尤其电信）用 WireGuard (UDP) 套 Hysteria2 (UDP/QUIC) 易触发运营商间歇性 UDP QoS 黑洞（断联 2~5 分钟）
+  #    因此推荐优先选用带 udp: true 的 TCP 中转（VMess+WS / AnyTLS），把 Hysteria2 作为手动备用
+  # 2. 若前置节点是 hysteria2，建议删除 up / down 参数以回退到 QUIC BBR，避免暴力发包丢包
+  # 3. 所有前置节点需确保 udp: true
+  - { name: transit-tcp-vmess-1, type: vmess, server: <TRANSIT_HOST_1>, port: 443, uuid: <UUID_1>, alterId: 0, cipher: auto, udp: true, network: ws }
+  - { name: transit-tcp-anytls-1, type: anytls, server: <TRANSIT_HOST_2>, port: 443, password: <PASSWORD_2>, sni: <SNI_2>, udp: true }
+  - { name: transit-udp-hy2-1, type: hysteria2, server: <TRANSIT_HOST_3>, port: 443, password: <PASSWORD_3>, sni: <SNI_3>, udp: true }
 
 proxy-groups:
   - name: AI-Exit
@@ -45,10 +47,26 @@ proxy-groups:
   - name: Transit-Relay
     type: select
     proxies:
-      - transit-udp-1
-      - transit-tcp-1
+      - Auto-TCP
+      - transit-tcp-vmess-1
+      - transit-tcp-anytls-1
+      - transit-udp-hy2-1
+
+  # 探测地址推荐用 cp.cloudflare.com/generate_204（部分中转节点会屏蔽直连 Google，避免误判全部节点离线）
+  - name: Auto-TCP
+    type: fallback
+    url: https://cp.cloudflare.com/generate_204
+    interval: 60
+    timeout: 3000
+    lazy: false
+    proxies:
+      - transit-tcp-vmess-1
+      - transit-tcp-anytls-1
 
 rules:
+  # 运维 SSH 直连落地 VPS 时经中转走，绕过电信直连超时，同时避免回环进入 Landing-WG
+  - IP-CIDR,<YOUR_LANDING_IP>/32,Transit-Relay,no-resolve
+
   # IP 检测接口
   - DOMAIN,api.ipify.org,AI-Exit
   - DOMAIN,api.ip.sb,AI-Exit
@@ -70,6 +88,12 @@ rules:
   - DOMAIN-SUFFIX,chatgpt.com,AI-Exit
   - DOMAIN-SUFFIX,oaistatic.com,AI-Exit
   - DOMAIN-SUFFIX,oaiusercontent.com,AI-Exit
+
+  # GitHub
+  - DOMAIN-SUFFIX,github.com,AI-Exit
+  - DOMAIN-SUFFIX,githubusercontent.com,AI-Exit
+  - DOMAIN-SUFFIX,githubassets.com,AI-Exit
+  - DOMAIN-SUFFIX,github.io,AI-Exit
 
   # 其余国内与局域网流量全部直连
   - MATCH,DIRECT
