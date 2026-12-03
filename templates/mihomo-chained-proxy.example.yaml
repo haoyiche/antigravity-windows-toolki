@@ -1,0 +1,75 @@
+# Mihomo / FlClash 免 TUN 规则模式 + 链式代理脱敏模板
+# 使用前请将 <...> 占位符替换为你自己的节点与密钥参数
+
+mixed-port: 7890
+allow-lan: false
+mode: rule
+ipv6: false
+disable-keep-alive: false
+keep-alive-idle: 15
+keep-alive-interval: 15
+
+proxies:
+  # 第 2 跳：干净独享落地节点（WireGuard）
+  - name: Landing-WG
+    type: wireguard
+    server: <YOUR_LANDING_IP>
+    port: 51820
+    ip: 10.66.66.2                  # 多设备同时在线时，第二台设备请使用 10.66.66.3 及独立私钥
+    mtu: 1280                       # 关键：防止宽带 PPPoE 与链式封装产生分片黑洞
+    private-key: <YOUR_WG_PRIVATE_KEY>
+    public-key: <SERVER_WG_PUBLIC_KEY>
+    allowed-ips: ['0.0.0.0/0']
+    udp: true
+    persistent-keepalive: 15
+    dialer-proxy: Transit-Relay     # 关键：经第 1 跳中转组连接落地端
+    remote-dns-resolve: true
+    dns: [1.1.1.1, 8.8.8.8]
+
+  # 第 1 跳候选：支持 UDP 转发的中转节点示例（请替换为你的实际节点）
+  # 注意：
+  # 1. 若前置节点是 hysteria2，建议删除 up / down 参数以回退到 QUIC BBR，避免暴力发包丢包
+  # 2. 所有前置节点需确保 udp: true
+  # 3. 校园网/企业网封锁 UDP 时，可在 Transit-Relay 中切换到 TCP/VMess 中转节点
+  - { name: transit-udp-1, type: hysteria2, server: <TRANSIT_HOST_1>, port: 443, password: <PASSWORD_1>, sni: <SNI_1>, udp: true }
+  - { name: transit-tcp-1, type: vmess, server: <TRANSIT_HOST_2>, port: 443, uuid: <UUID_2>, alterId: 0, cipher: auto, udp: true, network: ws }
+
+proxy-groups:
+  - name: AI-Exit
+    type: select
+    proxies:
+      - Landing-WG
+      - Transit-Relay
+      - DIRECT
+
+  - name: Transit-Relay
+    type: select
+    proxies:
+      - transit-udp-1
+      - transit-tcp-1
+
+rules:
+  # IP 检测接口
+  - DOMAIN,api.ipify.org,AI-Exit
+  - DOMAIN,api.ip.sb,AI-Exit
+
+  # Google / Antigravity / Gemini
+  - DOMAIN-SUFFIX,google.com,AI-Exit
+  - DOMAIN-SUFFIX,googleapis.com,AI-Exit
+  - DOMAIN-SUFFIX,gstatic.com,AI-Exit
+  - DOMAIN-SUFFIX,googleusercontent.com,AI-Exit
+  - DOMAIN-SUFFIX,antigravity.google,AI-Exit
+  - DOMAIN-SUFFIX,goog,AI-Exit
+  - DOMAIN-SUFFIX,ai.google.dev,AI-Exit
+  - DOMAIN-SUFFIX,google.dev,AI-Exit
+  - DOMAIN-SUFFIX,gvt1.com,AI-Exit
+  - DOMAIN-SUFFIX,gvt2.com,AI-Exit
+
+  # OpenAI / ChatGPT / Codex
+  - DOMAIN-SUFFIX,openai.com,AI-Exit
+  - DOMAIN-SUFFIX,chatgpt.com,AI-Exit
+  - DOMAIN-SUFFIX,oaistatic.com,AI-Exit
+  - DOMAIN-SUFFIX,oaiusercontent.com,AI-Exit
+
+  # 其余国内与局域网流量全部直连
+  - MATCH,DIRECT

@@ -1,0 +1,11 @@
+{
+  "name": "phased-execution",
+  "displayName": "分阶段执行与轻量上下文",
+  "description": "Enforces phased, small-step execution and strict context hygiene across all projects so long tasks stay fast, verifiable, and resilient to network timeouts.",
+  "version": "1.0.0",
+  "suggestedPrompts": [
+    "把当前任务拆成 3~5 个独立小阶段，先只做阶段 1",
+    "整理当前进度并输出精简交接摘要，方便我新开对话继续",
+    "只读取当前阶段必需的关键代码段，做最小改动并验证"
+  ]
+}

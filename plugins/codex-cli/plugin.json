@@ -1,0 +1,11 @@
+{
+  "name": "codex-cli",
+  "displayName": "Codex CLI 任务调度",
+  "description": "Delegates non-interactive coding, debugging, and code review tasks to local OpenAI Codex CLI using gpt-6.2-sol (high / xhigh reasoning effort).",
+  "version": "1.0.0",
+  "suggestedPrompts": [
+    "用 Codex (gpt-6.2-sol high) 帮我审查当前目录的代码改动",
+    "用 Codex (gpt-6.2-sol xhigh) 在指定项目里定位并修复这个 Bug",
+    "让 Codex 只读分析某个模块并把结论输出给我验收"
+  ]
+}

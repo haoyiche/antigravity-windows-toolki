@@ -1,0 +1,22 @@
+# Sensitive keys, credentials, and personal proxy profiles
+*.key
+*.pub
+*.bak
+*.bak.*
+*.local.yaml
+*.local.yml
+profiles/
+config.yaml
+shared_preferences.json
+auth.json
+.env
+
+# Archives and temporary logs
+*.7z
+*.zip
+*.log
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
