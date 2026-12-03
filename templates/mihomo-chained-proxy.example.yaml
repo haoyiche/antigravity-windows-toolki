@@ -71,29 +71,57 @@ rules:
   - DOMAIN,api.ipify.org,AI-Exit
   - DOMAIN,api.ip.sb,AI-Exit
 
-  # Google / Antigravity / Gemini
+  # Google / Antigravity / Gemini（不含 YouTube 等高流量流媒体）
   - DOMAIN-SUFFIX,google.com,AI-Exit
+  - DOMAIN-SUFFIX,google.com.hk,AI-Exit
   - DOMAIN-SUFFIX,googleapis.com,AI-Exit
   - DOMAIN-SUFFIX,gstatic.com,AI-Exit
   - DOMAIN-SUFFIX,googleusercontent.com,AI-Exit
+  - DOMAIN-SUFFIX,ggpht.com,AI-Exit
+  - DOMAIN-SUFFIX,gmail.com,AI-Exit
+  - DOMAIN-SUFFIX,g.co,AI-Exit
+  - DOMAIN-SUFFIX,goo.gl,AI-Exit
   - DOMAIN-SUFFIX,antigravity.google,AI-Exit
+  - DOMAIN-SUFFIX,deepmind.google,AI-Exit
+  - DOMAIN-SUFFIX,deepmind.com,AI-Exit
+  - DOMAIN-SUFFIX,withgoogle.com,AI-Exit
   - DOMAIN-SUFFIX,goog,AI-Exit
   - DOMAIN-SUFFIX,ai.google.dev,AI-Exit
   - DOMAIN-SUFFIX,google.dev,AI-Exit
   - DOMAIN-SUFFIX,gvt1.com,AI-Exit
   - DOMAIN-SUFFIX,gvt2.com,AI-Exit
+  - DOMAIN-SUFFIX,recaptcha.net,AI-Exit
 
-  # OpenAI / ChatGPT / Codex
+  # OpenAI / Anthropic / 其他 AI 工具
   - DOMAIN-SUFFIX,openai.com,AI-Exit
   - DOMAIN-SUFFIX,chatgpt.com,AI-Exit
   - DOMAIN-SUFFIX,oaistatic.com,AI-Exit
   - DOMAIN-SUFFIX,oaiusercontent.com,AI-Exit
+  - DOMAIN-SUFFIX,anthropic.com,AI-Exit
+  - DOMAIN-SUFFIX,claude.ai,AI-Exit
+  - DOMAIN-SUFFIX,claude.com,AI-Exit
+  - DOMAIN-SUFFIX,perplexity.ai,AI-Exit
+  - DOMAIN-SUFFIX,cursor.com,AI-Exit
+  - DOMAIN-SUFFIX,cursor.sh,AI-Exit
+  - DOMAIN-SUFFIX,x.ai,AI-Exit
 
-  # GitHub
+  # GitHub 与开发者文档/问答（低流量）
   - DOMAIN-SUFFIX,github.com,AI-Exit
   - DOMAIN-SUFFIX,githubusercontent.com,AI-Exit
   - DOMAIN-SUFFIX,githubassets.com,AI-Exit
   - DOMAIN-SUFFIX,github.io,AI-Exit
+  - DOMAIN-SUFFIX,github.dev,AI-Exit
+  - DOMAIN-SUFFIX,stackoverflow.com,AI-Exit
+  - DOMAIN-SUFFIX,stackexchange.com,AI-Exit
+  - DOMAIN-SUFFIX,sstatic.net,AI-Exit
+  - DOMAIN-SUFFIX,wikipedia.org,AI-Exit
+  - DOMAIN-SUFFIX,wikimedia.org,AI-Exit
+  - DOMAIN-SUFFIX,medium.com,AI-Exit
+  - DOMAIN-SUFFIX,reddit.com,AI-Exit
 
-  # 其余国内与局域网流量全部直连
+  # 通用人机验证与自用 VPS 面板（按需取消注释替换）
+  - DOMAIN-SUFFIX,cloudflare.com,AI-Exit
+  # - DOMAIN-SUFFIX,<YOUR_VPS_PANEL_DOMAIN>,AI-Exit
+
+  # 其余国内、流媒体与大体积下载全部直连
   - MATCH,DIRECT
