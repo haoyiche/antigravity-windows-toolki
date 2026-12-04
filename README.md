@@ -25,7 +25,11 @@ flowchart LR
 
 ---
 
-## 二、快速开始（4 步完成）
+## 二、快速开始（完整链路）
+
+### 第 0 步（如需自建独享落地）：在云主机部署 WireGuard 服务端
+
+如果你还没有 WireGuard 落地端，可按 [docs/vps-wireguard-setup.md](docs/vps-wireguard-setup.md) 在全新 Ubuntu / Debian 云主机上 5 分钟搭好服务端（模板已默认预配 **`MTU = 1280`** 与 **`10.66.66.0/24` 多设备 NAT 转发**）。已有可用服务端可跳过此步。
 
 ### 第 1 步：写入 Windows 免 TUN 用户环境变量
 
@@ -51,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\1-setup-env.ps1
 参考脱敏模板 [templates/mihomo-chained-proxy.example.yaml](templates/mihomo-chained-proxy.example.yaml)：
 1. **关闭 TUN 模式**，开启 **系统代理**（端口与第 1 步一致，如 `7890`），出站模式设为 **规则（Rule）**；
 2. 若使用 WireGuard 落地或链式代理（`dialer-proxy`），务必在**双端（本地配置与 VPS 端 `wg0`）均设置 `mtu: 1280`** 与 **`persistent-keepalive: 15`**；
-3. 模板已内置 **`Auto-TCP`**（TCP 中转优先的 `fallback` 自动故障转移组，探测 `https://cp.cloudflare.com/generate_204`），用于规避电信等宽带下“WireGuard over Hysteria2”双层 UDP 间歇性断流，同时补充了 GitHub 规则与经中转 SSH 管理规则；
+3. 模板已内置 **`Auto-TCP`**（TCP 中转优先的 `fallback` 自动故障转移组，探测 `https://cp.cloudflare.com/generate_204`），用于规避电信等宽带下“WireGuard over Hysteria2”双层 UDP 间歇性断流；规则区覆盖低流量的 Google 生态（含 Google Wallet/Pay，不含 YouTube）、OpenAI / Claude / Cursor / Perplexity、GitHub 与技术问答、以及经中转直连落地 VPS 的 SSH 管理规则；
 4. 若手动选用 Hysteria2 备用节点且上游订阅下发了远超真实带宽的 `up` / `down`（如 `3000`），建议删除 `up` / `down` 回退到温和的 QUIC BBR 拥塞控制，并保证前置节点开启 `udp: true`。
 
 ### 第 3 步：一键验收网络与日志
@@ -77,7 +81,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\3-install-plugins.ps1
 
 ## 三、核心排错经验速查
 
-完整原理与排查方法见 [docs/troubleshooting.md](docs/troubleshooting.md)，多设备 WireGuard 接入注意事项见 [docs/multi-device-wireguard.md](docs/multi-device-wireguard.md)。
+完整教程与文档索引：
+- **云主机 WireGuard 服务端从零部署**：[docs/vps-wireguard-setup.md](docs/vps-wireguard-setup.md)
+- **多台电脑共用同一个 WireGuard 落地端**：[docs/multi-device-wireguard.md](docs/multi-device-wireguard.md)
+- **代理与长连接排错原理**：[docs/troubleshooting.md](docs/troubleshooting.md)
 
 | 常见现象 | 根因定位 | 解决方案 |
 |---|---|---|

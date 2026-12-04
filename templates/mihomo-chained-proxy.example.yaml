@@ -90,6 +90,10 @@ rules:
   - DOMAIN-SUFFIX,google.dev,AI-Exit
   - DOMAIN-SUFFIX,gvt1.com,AI-Exit
   - DOMAIN-SUFFIX,gvt2.com,AI-Exit
+  - DOMAIN-SUFFIX,wallet.google,AI-Exit
+  - DOMAIN-SUFFIX,pay.google,AI-Exit
+  - DOMAIN-SUFFIX,googlepay.com,AI-Exit
+  - DOMAIN-SUFFIX,gpay.app,AI-Exit
   - DOMAIN-SUFFIX,recaptcha.net,AI-Exit
 
   # OpenAI / Anthropic / 其他 AI 工具
