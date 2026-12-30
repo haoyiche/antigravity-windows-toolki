@@ -10,7 +10,44 @@ keep-alive-idle: 15
 keep-alive-interval: 15
 
 proxies:
-  # 第 2 跳：干净独享落地节点（WireGuard）
+  # 第 2 跳（主力推荐）：干净独享落地节点（VLESS + Reality 纯 TCP，彻底规避双层 UDP 上传黑洞）
+  # 注意：Xray v26.9.8+ 服务端需设 "minClientVer": "1.8.2"，客户端需开启 support-x25519mlkem768: true
+  # 多台电脑同时在线可直接共用同一组 UUID / public-key / short-id，零冲突
+  - name: Landing-VLESS
+    type: vless
+    server: <YOUR_LANDING_IP>
+    port: 443
+    uuid: <VLESS_UUID>
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: <REALITY_SNI>
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: <REALITY_PUBLIC_KEY>
+      short-id: <REALITY_SHORT_ID>
+      support-x25519mlkem768: true
+    dialer-proxy: Transit-Relay     # 关键：经第 1 跳多协议自动冗余中转组连接落地端
+
+  # 应急直连：不走中转直接连接落地 VPS（中转订阅整体不可用时切换）
+  - name: Landing-VLESS-Direct
+    type: vless
+    server: <YOUR_LANDING_IP>
+    port: 443
+    uuid: <VLESS_UUID>
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: <REALITY_SNI>
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: <REALITY_PUBLIC_KEY>
+      short-id: <REALITY_SHORT_ID>
+      support-x25519mlkem768: true
+
+  # 可选协议备份：WireGuard 落地节点（若第 2 跳选用 WG，需确保前置节点支持 UDP 转发；不要把 WG 套在 HY2 上跑大上传）
   - name: Landing-WG
     type: wireguard
     server: <YOUR_LANDING_IP>
@@ -22,24 +59,26 @@ proxies:
     allowed-ips: ['0.0.0.0/0']
     udp: true
     persistent-keepalive: 15
-    dialer-proxy: Transit-Relay     # 关键：经第 1 跳中转组连接落地端
+    dialer-proxy: Transit-Relay
     remote-dns-resolve: true
     dns: [1.1.1.1, 8.8.8.8]
 
-  # 第 1 跳候选：支持 UDP 转发的中转节点示例（请替换为你的实际节点）
+  # 第 1 跳候选：多地区 / 多协议中转节点示例（请替换为你的实际节点）
   # 注意：
-  # 1. 国内宽带（尤其电信）用 WireGuard (UDP) 套 Hysteria2 (UDP/QUIC) 易触发运营商间歇性 UDP QoS 黑洞（断联 2~5 分钟）
-  #    因此推荐优先选用带 udp: true 的 TCP 中转（VMess+WS / AnyTLS），把 Hysteria2 作为手动备用
-  # 2. 若前置节点是 hysteria2，建议删除 up / down 参数以回退到 QUIC BBR，避免暴力发包丢包
-  # 3. 所有前置节点需确保 udp: true
-  - { name: transit-tcp-vmess-1, type: vmess, server: <TRANSIT_HOST_1>, port: 443, uuid: <UUID_1>, alterId: 0, cipher: auto, udp: true, network: ws }
+  # 1. 第 2 跳为 Landing-VLESS（纯 TCP）时，HY2 转发 TCP 速度最快且无 UDP 分片黑洞，
+  #    AnyTLS 与 VMess 可在 UDP 被封锁或单线路抖动时自动无缝兜底；
+  # 2. 若前置节点是 hysteria2，建议删除 up / down 参数以回退到 QUIC BBR，避免暴力发包丢包；
+  # 3. 若仍需切换到 Landing-WG（WireGuard 备份），请避开不支持 UDP 转发的 AnyTLS 节点，以及避开 HY2 大体积上传。
+  - { name: transit-udp-hy2-1, type: hysteria2, server: <TRANSIT_HOST_1>, port: 443, password: <PASSWORD_1>, sni: <SNI_1>, udp: true }
   - { name: transit-tcp-anytls-1, type: anytls, server: <TRANSIT_HOST_2>, port: 443, password: <PASSWORD_2>, sni: <SNI_2>, udp: true }
-  - { name: transit-udp-hy2-1, type: hysteria2, server: <TRANSIT_HOST_3>, port: 443, password: <PASSWORD_3>, sni: <SNI_3>, udp: true }
+  - { name: transit-tcp-vmess-1, type: vmess, server: <TRANSIT_HOST_3>, port: 443, uuid: <UUID_3>, alterId: 0, cipher: auto, udp: true, network: ws }
 
 proxy-groups:
   - name: AI-Exit
     type: select
     proxies:
+      - Landing-VLESS
+      - Landing-VLESS-Direct
       - Landing-WG
       - Transit-Relay
       - DIRECT
@@ -48,23 +87,35 @@ proxy-groups:
     type: select
     proxies:
       - Auto-TCP
-      - transit-tcp-vmess-1
-      - transit-tcp-anytls-1
       - transit-udp-hy2-1
+      - transit-tcp-anytls-1
+      - transit-tcp-vmess-1
 
-  # 探测地址推荐用 cp.cloudflare.com/generate_204（部分中转节点会屏蔽直连 Google，避免误判全部节点离线）
+  # 多地区多协议自动故障转移（HY2 -> AnyTLS -> VMess），探测地址推荐用 cp.cloudflare.com/generate_204
   - name: Auto-TCP
     type: fallback
     url: https://cp.cloudflare.com/generate_204
-    interval: 60
-    timeout: 3000
+    interval: 180
+    timeout: 5000
     lazy: false
     proxies:
-      - transit-tcp-vmess-1
+      - transit-udp-hy2-1
       - transit-tcp-anytls-1
+      - transit-tcp-vmess-1
+
+  # 方便随时一键切换全局（Global）模式而无需额外改配置
+  - name: GLOBAL
+    type: select
+    proxies:
+      - Landing-VLESS
+      - AI-Exit
+      - Landing-VLESS-Direct
+      - Landing-WG
+      - Transit-Relay
+      - DIRECT
 
 rules:
-  # 运维 SSH 直连落地 VPS 时经中转走，绕过电信直连超时，同时避免回环进入 Landing-WG
+  # 运维 SSH 直连落地 VPS 时经中转走，绕过电信直连超时，同时避免回环进入 Landing-VLESS / Landing-WG
   - IP-CIDR,<YOUR_LANDING_IP>/32,Transit-Relay,no-resolve
 
   # IP 检测接口

@@ -1,5 +1,7 @@
 # 多台电脑共用同一个 WireGuard 落地端点的注意事项
 
+> **提示**：如果你改用本仓库推荐的 **`VLESS + Reality`（纯 TCP 落地）**（见 [docs/vps-vless-reality-setup.md](vps-vless-reality-setup.md)），多台电脑同时在线可以**直接共用同一组 `UUID` + `public-key` + `short-id`，零冲突且无需额外开 Peer**。以下注意事项仅适用于 **WireGuard 备份链路**。
+
 如果你同时拥有两台电脑（例如家用台式机 + 笔记本/办公机）并连接到同一个自建 WireGuard 服务端，务必注意以下两个常见暗坑：
 
 ## 1. 每台设备必须使用独立的密钥对与内网 IP

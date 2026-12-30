@@ -90,3 +90,49 @@ Select-String -Path "$env:APPDATA\Antigravity\logs\language_server.log" -Pattern
 2. **避开双层 UDP（Hysteria2 + WireGuard）间歇性黑洞**：国内宽带（尤其电信）对持续 UDP 流量易触发 2~5 分钟 QoS 丢包黑洞。建议 `Transit-Relay` 优先使用带 `udp: true` 的 **TCP 中转节点（VMess+WS / AnyTLS）** 并配合 `Auto-TCP`（`fallback` 组，探测地址使用 `https://cp.cloudflare.com/generate_204`），将 Hysteria2 作为手动备用。
 3. **手动切换 `Transit-Relay` 后秒级恢复技巧**：Mihomo 的 WireGuard 出站会复用旧底层 UDP 会话，切换中转节点后往往要等 1~3 分钟超时才会重握。切换后顺手在 FlClash **连接 → 全部关闭（Close All）**，即可在 3~5 秒内重建握手。
 4. **直连落地 VPS 的 SSH 超时怎么办**：在规则顶部添加 `IP-CIDR,<YOUR_LANDING_IP>/32,Transit-Relay,no-resolve`（注意走 `Transit-Relay` 而非 `Landing-WG`，避免回环），再用 Git 自带的 `connect.exe -S 127.0.0.1:7890 %h %p` 经本机代理 SSH 登录（示例见 `templates/ssh-config.example`）。
+5. **新部署建议优先改用 TCP 落地**：对于新搭环境或高频大上下文 / 图片审计场景，更推荐直接部署 **`VLESS + Reality`（纯 TCP）** 作为第 2 跳（见 [docs/vps-vless-reality-setup.md](vps-vless-reality-setup.md)），从根源消除 WireGuard 双层 UDP 限制。
+
+---
+
+## 7. Antigravity「雷霆大思考」（新对话 1~2 轮就卡死、零思考输出）与 Codex 80s 反复重连
+
+### 现象
+- **Antigravity**：新对话才聊 1~2 轮，前端一直显示「正在运行」却没有任何思考过程，经常一卡就是 10~50 分钟；
+- **Codex**：短工具调用正常，一旦推进到读取多张截图或大上下文阶段，连续在约 80 秒后报错并反复 `Reconnecting...`。
+
+### 真实根因：双层 UDP（`WireGuard` 套 `Hysteria2`）大体积上传黑洞
+小包请求和下载测试都很快，但**只要单次上行请求超过 ~256 KB ~ 1 MB**，WireGuard（`mtu: 1280`）二次封装进 Hysteria2 QUIC Datagram 时会触发严重分片/丢包卡死：
+- Antigravity 每轮发送的 `streamGenerateContent` 包含系统提示词、工具/MCP 定义和历史记录，聊 1~2 轮就很容易跨过阈值；其空闲超时高达 **`10m0s`** 且会自动静默重试多轮，表现为「零思考输出干等 10~50 分钟」；
+- Codex 读入高清原图或长上下文时撞上同一个上行黑洞，在约 80 秒后超时重连。
+
+### 排查方法
+1. 查 Antigravity 日志是否存在 `stream idle timeout (10m0s)`：
+   ```powershell
+   Select-String -Path "$env:APPDATA\Antigravity\logs\language_server.log" -Pattern 'stream idle timeout' | Select-Object -Last 10
+   ```
+2. 用 `scripts\2-verify-network.ps1` 直接做 **1 MB / 2 MB 上传黑洞压测**（只测 GET 或 204 探活发现不了此问题）。
+
+### 实测对比与根治方案
+| 代理路径 | 2 MB 下载 | 256 KB 上传 | 1 MB 上传 | 2 MB 上传 | 5 MB 上传 |
+|---|---|---|---|---|---|
+| `WireGuard` 套 `Hysteria2`（旧） | 3.16s (5.06 Mbps) | 9.69s (0.21 Mbps) | **15.76s 超时** | **25.74s 超时** | **40.97s 超时** |
+| **`VLESS+Reality` TCP 套 `Auto-TCP`（新）** | **3.27s (4.90 Mbps)** | **2.40s (0.83 Mbps)** | **2.70s (2.96 Mbps)** | **2.78s (5.76 Mbps)** | **2.80s (14.29 Mbps)** |
+
+- **根治方案**：在落地 VPS 上改用纯 TCP 协议 **`VLESS + Reality + xtls-rprx-vision`**（见 [docs/vps-vless-reality-setup.md](vps-vless-reality-setup.md)），让 `Auto-TCP`（`HY2` → `AnyTLS` → `VMess`）只转发纯 TCP 流，保留独享出口 IP 同时彻底消除上传黑洞。
+
+---
+
+## 8. Xray `v26+` REALITY 握手 502 / 5s 超时，以及部分 AnyTLS 节点不转发 WireGuard UDP
+
+### 1) Xray `v26.7.11+` / `v26.9.8+` 与 Mihomo / FlClash 握手失败（502 / EOF）
+直连 VPS 443 端口正常，但走 FlClash 全部在约 5 秒报 `502 Bad Gateway` 或 `EOF`，通常同时踩了两个版本变更坑：
+- **坑 A（`minClientVer`）**：Xray `v26.7.11+` 未显式设置 `minClientVer` 时默认要求 `>= 26.3.27`，而 Mihomo / FlClash 硬编码 `1.8.2` → 服务端 `realitySettings` 必须显式加 `"minClientVer": "1.8.2"`。
+- **坑 B（`X25519MLKEM768`）**：Xray `v26.9.8+` 强制要求 REALITY ClientHello 携带 `X25519MLKEM768`，而 Mihomo 默认会剥离 → 客户端 `reality-opts` 必须显式加 `support-x25519mlkem768: true`。
+- **坑 C（`xray x25519` 输出格式）**：新版 Xray 将公钥标记为 `Password (PublicKey):`，请填入该值而非 `Hash32:`。
+
+本仓库的 [scripts/vps-setup-vless-reality.sh](../scripts/vps-setup-vless-reality.sh) 与 [templates/mihomo-chained-proxy.example.yaml](../templates/mihomo-chained-proxy.example.yaml) 均已内置以上 3 项适配。
+
+### 2) 商业机场 `AnyTLS` 节点能通过探活，但作为 WireGuard 前置时直接断链
+部分中转节点虽然在订阅里写了 `udp: true`，且能通过 `generate_204` 的 TCP 探测，但服务端**实际并不转发 WireGuard 的 `UDP:51820`**，一旦放进 WireGuard 的 `Auto-TCP` 组首位就会导致整条链握手失败。
+- 使用 `Landing-VLESS`（纯 TCP 落地）时不受此限制，`AnyTLS` 可正常参与多协议冗余；
+- 若仍需切回 `Landing-WG`（WireGuard 备份），请先实测该前置节点确实支持转发 UDP。
